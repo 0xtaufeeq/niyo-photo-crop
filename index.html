@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4×6 photo maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..900&display=swap" rel="stylesheet">
+<style>
+  /* Design tokens, taken from goniyo.com */
+  :root {
+    --page: #fcfcfd;        /* page */
+    --surface: #edeef7;     /* flat lavender-grey cards */
+    --surface-2: #e1e3eb;   /* secondary pill, skeletons */
+    --line: #c3c6d3;
+    --ink: #0a1833;         /* navy text + primary button */
+    --ink-press: #1c2c4d;
+    --muted: rgba(10, 24, 51, .68);
+    --accent: #4361c8;      /* periwinkle second headline line */
+    --danger: #c0392b;
+    --on-ink: #fcfcfd;
+    --r-card: 24px;
+    --pad-card: 16px;
+    --r-inner: 8px;         /* = --r-card − --pad-card */
+    --pill: 1000px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font: 16px/1.5 "Inter", "InterVariable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 64px 20px 72px; }
+
+  /* Hero */
+  .hero { text-align: center; margin-bottom: 40px; }
+  h1 {
+    margin: 0;
+    font-size: clamp(34px, 6vw, 52px);
+    line-height: 1.05;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+  }
+  .kicker {
+    display: block; margin-top: 10px;
+    font-size: clamp(20px, 3.2vw, 28px);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .lede { margin: 18px auto 0; max-width: 30em; color: var(--muted); font-size: 16px; }
+
+  /* Buttons */
+  .btn {
+    appearance: none; border: 0; border-radius: var(--pill); cursor: pointer;
+    font: inherit; font-size: 16px; font-weight: 600; letter-spacing: .15px; line-height: 24px;
+    padding: 13px 24px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background-color .15s ease, transform .1s ease, opacity .15s ease;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .35; cursor: default; transform: none; }
+  .btn svg { width: 20px; height: 20px; }
+  .primary { background: var(--ink); color: var(--on-ink); }
+  .primary:hover:not(:disabled) { background: var(--ink-press); }
+  .secondary { background: var(--surface-2); color: var(--ink); font-weight: 500; }
+  .secondary:hover { background: #d6d9e3; }
+  .block { width: 100%; }
+
+  /* Drop zone */
+  .drop {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; min-height: 360px; padding: 32px;
+    background: var(--surface); border: 1.5px dashed transparent; border-radius: var(--r-card);
+    text-align: center; cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .drop:hover, .drop:focus-visible { border-color: var(--line); outline: none; }
+  .drop.over { border-color: var(--accent); background: #e6e8f6; }
+  .drop .icon { width: 48px; height: 48px; color: var(--ink); }
+  .drop .sub { color: var(--muted); font-size: 14px; }
+  .drop .btn { pointer-events: none; } /* the whole card is the click target */
+
+  /* Working view */
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: 20px; align-items: start; }
+  .work, .busy { display: none; }
+  .work.on, .busy.on { display: grid; }
+  .card { background: var(--surface); border-radius: var(--r-card); padding: var(--pad-card); }
+
+  .stage { position: relative; margin: 0 auto; overflow: hidden; border-radius: var(--r-inner); touch-action: none; user-select: none; }
+  .stage canvas { display: block; width: 100%; height: 100%; }
+  .crop { position: absolute; cursor: grab; box-shadow: 0 0 0 9999px rgba(10, 24, 51, .6); outline: 2px solid #fff; transition: outline-color .15s ease; }
+  .crop:hover { outline-color: #fff; }
+  .crop.dragging { cursor: grabbing; }
+  .crop::before, .crop::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s ease;
+    background: linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.5) 0, rgba(255,255,255,.5) calc(33.33% + .5px), transparent 0, transparent calc(66.66% - .5px), rgba(255,255,255,.5) 0, rgba(255,255,255,.5) calc(66.66% + .5px), transparent 0);
+  }
+  .crop::after { background: linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.5) 0, rgba(255,255,255,.5) calc(33.33% + .5px), transparent 0, transparent calc(66.66% - .5px), rgba(255,255,255,.5) 0, rgba(255,255,255,.5) calc(66.66% + .5px), transparent 0); }
+  .crop:hover::before, .crop:hover::after, .crop.dragging::before, .crop.dragging::after { opacity: 1; }
+  .hint { color: var(--muted); font-size: 14px; text-align: center; margin: 14px 0 2px; min-height: 1.5em; }
+
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .thumb-wrap { position: relative; aspect-ratio: 2 / 3; border-radius: var(--r-inner); background: var(--surface-2); overflow: hidden; }
+  .thumb { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .3s ease; }
+  .thumb.ready { opacity: 1; }
+  .facts { padding: 0 8px; }
+  .size { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .size-sub { color: var(--muted); font-size: 14px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  dl { margin: 16px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .note { font-size: 14px; color: var(--muted); margin: 12px 0 0; }
+  .note.warn { color: var(--danger); }
+  .actions { display: flex; flex-direction: column; gap: 8px; }
+  .btn .tick { display: none; }
+  .btn.done .tick { display: block; animation: pop .3s ease; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+
+  /* Loading skeleton */
+  .skel { background: var(--surface-2); border-radius: var(--r-inner); animation: pulse 1.3s ease-in-out infinite; }
+  .busy .stage-skel { height: min(60vh, 560px); display: flex; align-items: center; justify-content: center; }
+  .busy .stage-skel span { color: var(--muted); font-weight: 500; animation: none; }
+  .busy .line { height: 14px; margin: 10px 8px 0; border-radius: var(--pill); }
+  .busy .line.big { height: 36px; width: 55%; }
+  .size.pending { color: transparent; background: var(--surface-2); border-radius: var(--r-inner); animation: pulse 1.3s ease-in-out infinite; width: 60%; }
+  @keyframes pulse { 50% { opacity: .5; } }
+
+  .error { display: none; margin: 16px 0 0; color: var(--danger); font-size: 15px; text-align: center; }
+  .error.on { display: block; }
+
+  @media (max-width: 760px) {
+    main { padding-top: 40px; }
+    .grid { grid-template-columns: 1fr; }
+    .thumb-wrap, .busy .side { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <h1>Any photo to 4×6</h1>
+    <span class="kicker">Under 2 MB, in seconds</span>
+    <p class="lede">JPEG, PNG, WebP or iPhone HEIC. Cropped to a 4:6 portrait and compressed on your device, so nothing is uploaded.</p>
+  </header>
+
+  <label class="drop" id="drop" tabindex="0">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.8"/><path d="m21 15-4.5-4.5L7 20"/>
+    </svg>
+    <span class="btn primary">Choose a photo</span>
+    <span class="sub">or drop it anywhere on this page</span>
+    <input id="file" type="file" accept="image/*,.heic,.heif" hidden>
+  </label>
+
+  <section class="busy grid" id="busy" role="status" aria-live="polite">
+    <div class="card"><div class="skel stage-skel"><span id="busyText">Reading photo…</span></div></div>
+    <div class="card side">
+      <div class="skel thumb-wrap"></div>
+      <div class="skel line big"></div>
+      <div class="skel line"></div>
+      <div class="skel line"></div>
+    </div>
+  </section>
+
+  <section class="work grid" id="work">
+    <div class="card">
+      <div class="stage" id="stage">
+        <canvas id="preview"></canvas>
+        <div class="crop" id="crop" aria-label="Crop area, drag to reposition"></div>
+      </div>
+      <p class="hint" id="hint"></p>
+    </div>
+
+    <aside class="card side">
+      <div class="thumb-wrap"><img class="thumb" id="thumb" alt="Cropped result"></div>
+      <div class="facts">
+        <div class="size" id="outSize">–</div>
+        <div class="size-sub" id="outDims">–</div>
+        <dl>
+          <dt>Original</dt><dd id="inInfo">–</dd>
+          <dt></dt><dd id="inSize">–</dd>
+        </dl>
+        <p class="note" id="printNote"></p>
+      </div>
+      <div class="actions">
+        <button class="btn primary block" id="download" disabled>
+          <svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+          <span id="dlLabel">Download</span>
+        </button>
+        <button class="btn secondary block" id="again">Choose another photo</button>
+      </div>
+    </aside>
+  </section>
+
+  <p class="error" id="error" role="alert"></p>
+</main>
+
+<script>
+(() => {
+  // ---- Settings -----------------------------------------------------------
+  const LIMIT_BYTES = 2_000_000;   // under 2 MB whether "MB" means 10^6 or 2^20
+  const MAX_INPUT_BYTES = 60_000_000;
+  const RATIO = 2 / 3;             // width / height for 4:6 portrait
+  const MAX_OUT_W = 2400;          // 2400×3600 = 600 dpi at 4×6 in; also safe for iOS canvas limits
+  const MIN_Q = 0.5, MAX_Q = 0.92;
+  const HEIC_LIB = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+
+  // ---- Elements -----------------------------------------------------------
+  const $ = id => document.getElementById(id);
+  const drop = $('drop'), input = $('file'), busy = $('busy'), busyText = $('busyText');
+  const work = $('work'), stage = $('stage'), preview = $('preview'), cropEl = $('crop');
+  const thumb = $('thumb'), dlBtn = $('download'), errEl = $('error'), hint = $('hint');
+
+  // ---- State --------------------------------------------------------------
+  let source = null;      // ImageBitmap or HTMLImageElement, already upright
+  let srcW = 0, srcH = 0;
+  let crop = null;        // {x, y, w, h} in source pixels
+  let fileName = 'photo';
+  let result = null;      // {blob, w, h, q}
+  let resultUrl = null;
+  let encodeToken = 0;
+
+  // ---- File intake --------------------------------------------------------
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => input.files[0] && handle(input.files[0]));
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) handle(f); });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f) handle(f); });
+  $('again').addEventListener('click', () => { input.value = ''; input.click(); });
+
+  async function handle(file) {
+    showError('');
+    if (file.size > MAX_INPUT_BYTES) return showError(`That file is ${fmtBytes(file.size)}. Please use a photo under ${fmtBytes(MAX_INPUT_BYTES)}.`);
+    fileName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+    encodeToken++;                 // cancel any compression still running for the last photo
+    result = null; dlBtn.disabled = true;
+    setView('busy', 'Reading photo…');
+    try {
+      const kind = await sniff(file);        // trust the bytes, not the extension or MIME
+      source = await decode(file, kind);
+      srcW = source.width; srcH = source.height;
+      if (!srcW || !srcH) throw new Error('empty');
+      $('inInfo').textContent = `${kindLabel(kind)} ${srcW}×${srcH}`;
+      $('inSize').textContent = fmtBytes(file.size);
+      crop = autoCrop(srcW, srcH);
+      setView('work');
+      drawPreview();
+      await encode();
+    } catch (err) {
+      console.error(err);
+      setView('drop');
+      showError(err.userMessage || 'This file could not be opened as a photo. Try a JPEG, PNG, WebP or HEIC.');
+    }
+  }
+
+  // Read the file signature. Windows often reports HEIC with an empty MIME type,
+  // and people rename files, so the extension is not reliable either.
+  async function sniff(file) {
+    const b = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+    const s = String.fromCharCode(...b);
+    if (b[0] === 0xFF && b[1] === 0xD8) return 'jpeg';
+    if (s.startsWith('\x89PNG')) return 'png';
+    if (s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP') return 'webp';
+    if (s.startsWith('GIF8')) return 'gif';
+    if (s.slice(4, 8) === 'ftyp') {
+      const boxSize = Math.min((b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]) >>> 0, 64);
+      const brands = [];
+      for (let i = 8; i + 4 <= boxSize; i += 4) if (i !== 12) brands.push(s.slice(i, i + 4));
+      if (brands.some(x => x === 'avif' || x === 'avis')) return 'avif';
+      if (brands.some(x => ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'].includes(x))) return 'heic';
+    }
+    return 'unknown';
+  }
+
+  // Decode to an upright bitmap. Browsers apply EXIF orientation when decoding;
+  // HEIC carries its rotation in the container (irot/imir), which libheif applies.
+  async function decode(file, kind) {
+    try {
+      return await toUprightBitmap(file);    // JPEG/PNG/WebP/AVIF everywhere; HEIC in Safari
+    } catch (nativeErr) {
+      if (kind !== 'heic') throw nativeErr;
+    }
+    setView('busy', 'Converting iPhone photo…');
+    await loadScript(HEIC_LIB);
+    let out;
+    try {
+      out = await window.heic2any({ blob: file, toType: 'image/png' });  // lossless hop, no double JPEG
+    } catch (e) {
+      const err = new Error('heic'); err.userMessage = 'This HEIC file could not be converted. On iPhone, set Camera → Formats → Most Compatible, or share it as JPEG.'; throw err;
+    }
+    return toUprightBitmap(Array.isArray(out) ? out[0] : out);
+  }
+
+  async function toUprightBitmap(blob) {
+    if ('createImageBitmap' in window) {
+      try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch (_) { /* fall through */ }
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();                   // <img> honours EXIF orientation by default
+      return img;
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  function loadScript(src) {
+    if (window.heic2any) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = res;
+      s.onerror = () => { const e = new Error('cdn'); e.userMessage = 'The HEIC converter could not load. Check your connection and try again.'; rej(e); };
+      document.head.appendChild(s);
+    });
+  }
+
+  // ---- Crop ---------------------------------------------------------------
+  // Largest 2:3 window that fits, centred. For a landscape frame people usually
+  // sit in the middle; for a tall frame we bias upward because heads sit high.
+  function autoCrop(w, h) {
+    if (w / h > RATIO) {
+      const cw = h * RATIO;
+      return { x: (w - cw) / 2, y: 0, w: cw, h };
+    }
+    const ch = w / RATIO;
+    return { x: 0, y: (h - ch) * 0.4, w, h: ch };
+  }
+
+  function drawPreview() {
+    const box = stage.parentElement.clientWidth - 32;
+    const maxH = Math.min(window.innerHeight * 0.68, 720);
+    const scale = Math.min(box / srcW, maxH / srcH, 1);
+    const cssW = Math.round(srcW * scale), cssH = Math.round(srcH * scale);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    preview.width = cssW * dpr; preview.height = cssH * dpr;
+    stage.style.width = cssW + 'px'; stage.style.height = cssH + 'px';
+    const ctx = preview.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, preview.width, preview.height);
+    placeCrop();
+    hint.textContent = crop.w < srcW - 1 ? 'Drag the frame left or right to choose what to keep.'
+                     : crop.h < srcH - 1 ? 'Drag the frame up or down to choose what to keep.'
+                     : 'Your photo is already 4:6.';
+  }
+
+  function placeCrop() {
+    cropEl.style.left = (crop.x / srcW * 100) + '%';
+    cropEl.style.top = (crop.y / srcH * 100) + '%';
+    cropEl.style.width = (crop.w / srcW * 100) + '%';
+    cropEl.style.height = (crop.h / srcH * 100) + '%';
+  }
+
+  let drag = null;
+  cropEl.addEventListener('pointerdown', e => {
+    drag = { px: e.clientX, py: e.clientY, x: crop.x, y: crop.y, k: srcW / stage.clientWidth };
+    cropEl.setPointerCapture(e.pointerId);
+    cropEl.classList.add('dragging');
+  });
+  cropEl.addEventListener('pointermove', e => {
+    if (!drag) return;
+    crop.x = clamp(drag.x + (e.clientX - drag.px) * drag.k, 0, srcW - crop.w);
+    crop.y = clamp(drag.y + (e.clientY - drag.py) * drag.k, 0, srcH - crop.h);
+    placeCrop();
+  });
+  const endDrag = () => { if (!drag) return; drag = null; cropEl.classList.remove('dragging'); encode(); };
+  cropEl.addEventListener('pointerup', endDrag);
+  cropEl.addEventListener('pointercancel', endDrag);
+  window.addEventListener('resize', () => { if (source && work.classList.contains('on')) drawPreview(); });
+
+  // ---- Compress -----------------------------------------------------------
+  // 1. Render the crop at full resolution (capped), never upscaling.
+  // 2. If high quality already fits, stop. Otherwise binary-search JPEG quality.
+  // 3. If even the lowest acceptable quality is too big, shrink 15% and repeat.
+  async function encode() {
+    const token = ++encodeToken;
+    dlBtn.disabled = true;
+    $('outSize').classList.add('pending');
+    $('outDims').textContent = 'Compressing…';
+
+    let w = Math.min(Math.floor(crop.w), MAX_OUT_W);
+    w = Math.max(2, w - (w % 2));
+    const minW = Math.min(200, w);   // tiny photos are kept at their own size, never upscaled
+    const canvas = document.createElement('canvas');
+    let found = null;
+
+    while (!found && w >= minW) {
+      const h = w * 3 / 2;
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);     // transparent PNGs become white, not black
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(source, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
+
+      const top = await toJpeg(canvas, MAX_Q);
+      if (token !== encodeToken) return;
+      if (top.size <= LIMIT_BYTES) { found = { blob: top, w, h, q: MAX_Q }; break; }
+
+      let lo = MIN_Q, hi = MAX_Q, best = null;
+      for (let i = 0; i < 6; i++) {
+        const q = (lo + hi) / 2;
+        const b = await toJpeg(canvas, q);
+        if (token !== encodeToken) return;
+        if (b.size <= LIMIT_BYTES) { best = { blob: b, q }; lo = q; } else hi = q;
+      }
+      if (best) found = { ...best, w, h };
+      else { w = Math.floor(w * 0.85); w -= w % 2; }
+    }
+
+    if (!found) { showError('Could not get this photo under 2 MB.'); return; }
+    result = found;
+    if (resultUrl) URL.revokeObjectURL(resultUrl);
+    resultUrl = URL.createObjectURL(found.blob);
+    thumb.classList.remove('ready');
+    thumb.onload = () => thumb.classList.add('ready');   // fade the new result in
+    thumb.src = resultUrl;
+    $('outSize').classList.remove('pending');
+    $('outSize').textContent = fmtBytes(found.blob.size);
+    $('outDims').textContent = `${found.w}×${found.h} px JPEG`;
+    const dpi = Math.round(found.w / 4);
+    const note = $('printNote');
+    note.textContent = dpi >= 300 ? `Prints sharp at 4×6 in (${dpi} dpi).` : `Only ${dpi} dpi at 4×6 in, so a print may look soft.`;
+    note.classList.toggle('warn', dpi < 200);
+    dlBtn.disabled = false;
+  }
+
+  function toJpeg(canvas, q) {
+    return new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('encode')), 'image/jpeg', q));
+  }
+
+  dlBtn.addEventListener('click', () => {
+    if (!result) return;
+    const a = document.createElement('a');
+    a.href = resultUrl; a.download = `${fileName}-4x6.jpg`;
+    document.body.appendChild(a); a.click(); a.remove();
+    dlBtn.classList.add('done'); $('dlLabel').textContent = 'Downloaded';
+    clearTimeout(dlBtn._t);
+    dlBtn._t = setTimeout(() => { dlBtn.classList.remove('done'); $('dlLabel').textContent = 'Download'; }, 1800);
+  });
+
+  // ---- Helpers ------------------------------------------------------------
+  function setView(v, text) {
+    drop.style.display = v === 'drop' ? '' : 'none';
+    busy.classList.toggle('on', v === 'busy');
+    work.classList.toggle('on', v === 'work');
+    if (text) busyText.textContent = text;
+  }
+  function showError(msg) { errEl.textContent = msg; errEl.classList.toggle('on', !!msg); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function fmtBytes(n) { return n >= 1e6 ? (n / 1e6).toFixed(2) + ' MB' : Math.round(n / 1e3) + ' KB'; }
+  function kindLabel(k) { return { jpeg: 'JPEG', png: 'PNG', webp: 'WebP', gif: 'GIF', heic: 'HEIC', avif: 'AVIF' }[k] || 'Image'; }
+})();
+</script>
+</body>
+</html>
